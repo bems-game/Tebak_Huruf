@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Tebak Huruf</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sky-start: #87CEEB; --sky-end: #f0f9ff;
+            --ground-color: #65c148; --tree-trunk: #8B4513;
+            --tree-leaves: #228B22; --target-bg: #facc15; /* yellow-400 */
+            --target-border: #eab308; /* yellow-500 */
+            --star-opacity: 0;
+        }
+        .night-mode {
+            --sky-start: #0f172a; --sky-end: #334155;
+            --ground-color: #386641; --tree-trunk: #5C4033;
+            --tree-leaves: #2f5233; --target-bg: #fde047; /* yellow-300 */
+            --target-border: #facc15; /* yellow-400 */
+            --star-opacity: 1;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+        }
+        .font-fredoka { font-family: 'Fredoka One', cursive; }
+        .sky-gradient { background: linear-gradient(to bottom, var(--sky-start) 0%, var(--sky-end) 100%); }
+        #game-container { cursor: none; transition: background 0.5s ease-in-out; }
+        #crosshair { transform: translate(-50%, -50%); transition: transform 0.1s ease-out; }
+        #slingshot-svg { transform-origin: 100px 180px; transition: transform 0.1s linear; }
+        .ui-button { cursor: pointer; transition: transform 0.2s; user-select: none; }
+        .ui-button:hover { transform: scale(1.1); }
+        .cloud { animation: move-cloud 60s linear infinite; }
+        .cloud.fast { animation-duration: 40s; }
+        @keyframes move-cloud { 0% { transform: translateX(-150%); } 100% { transform: translateX(150vw); } }
+        .star { position: absolute; background: white; border-radius: 50%; opacity: var(--star-opacity); transition: opacity 0.5s; animation: twinkle 2s infinite; }
+        @keyframes twinkle { 50% { opacity: calc(var(--star-opacity) * 0.5); } }
+        .message-popup { animation: pop-in 0.3s ease-out forwards; }
+        @keyframes pop-in { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .shake-error { animation: shake 0.5s ease-in-out; }
+        @keyframes shake { 0% { transform: translateX(0); } 10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); } 20%, 40%, 60%, 80% { transform: translateX(5px); } }
+    </style>
+</head>
+<body class="bg-gray-100 overflow-hidden">
+
+    <div id="game-container" class="relative w-screen h-screen sky-gradient flex flex-col justify-between">
+        
+        <!-- Dekorasi Latar: Awan, Bintang, Pohon -->
+        <div id="background-decor" class="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+            <!-- Bintang (hanya terlihat di mode malam) -->
+            <div id="stars-container"></div>
+            <!-- Awan -->
+            <div class="cloud absolute top-[10%] left-0 w-32 h-16 opacity-80" style="animation-delay: -5s;"><svg viewBox="0 0 100 60"><path d="M 10 60 A 20 20 0 0 1 30 40 A 25 25 0 0 1 70 40 A 20 20 0 0 1 90 60 Z" fill="white"/></svg></div>
+            <div class="cloud fast absolute top-[20%] left-0 w-48 h-24 opacity-70" style="animation-delay: -25s;"><svg viewBox="0 0 100 60"><path d="M 10 60 A 20 20 0 0 1 30 40 A 25 25 0 0 1 70 40 A 20 20 0 0 1 90 60 Z" fill="white"/></svg></div>
+            <!-- Pohon -->
+            <div class="absolute bottom-[25vh] left-[-5vw] w-[35vw] max-w-[200px]"><svg viewBox="0 0 100 150"><rect x="40" y="100" width="20" height="50" style="fill:var(--tree-trunk);"/><circle cx="50" cy="70" r="40" style="fill:var(--tree-leaves);"/><circle cx="30" cy="80" r="30" style="fill:var(--tree-leaves);"/><circle cx="70" cy="80" r="30" style="fill:var(--tree-leaves);"/></svg></div>
+            <div class="absolute bottom-[25vh] right-[-5vw] w-[40vw] max-w-[220px]"><svg viewBox="0 0 100 150"><rect x="42" y="90" width="16" height="60" style="fill:var(--tree-trunk);"/><circle cx="50" cy="60" r="35" style="fill:var(--tree-leaves);"/><circle cx="25" cy="70" r="25" style="fill:var(--tree-leaves);"/><circle cx="75" cy="70" r="25" style="fill:var(--tree-leaves);"/></svg></div>
+        </div>
+
+        <!-- UI Atas -->
+        <div class="absolute top-0 left-0 right-0 p-3 md:p-4 flex justify-between items-center z-20">
+            <div id="score-board" class="bg-amber-400 text-white font-fredoka text-xl md:text-3xl px-4 py-2 rounded-xl shadow-lg border-2 md:border-4 border-white">
+                SKOR: <span id="score">0</span>
+            </div>
+            <div class="flex-grow text-center">
+                 <h1 class="font-fredoka text-3xl md:text-5xl text-white drop-shadow-lg">Tebak Huruf</h1>
+            </div>
+            <div class="flex gap-2">
+                <div id="theme-toggle" class="ui-button bg-blue-500 p-3 rounded-full shadow-lg border-2 md:border-4 border-white">
+                    <svg id="icon-sun" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.707.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM10 18a1 1 0 01-1-1v-1a1 1 0 112 0v1a1 1 0 01-1 1zM5.05 14.95l-.707.707a1 1 0 101.414 1.414l.707-.707a1 1 0 00-1.414-1.414zM1.818 6.464a1 1 0 011.414 0l.707.707a1 1 0 11-1.414 1.414l-.707-.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                    <svg id="icon-moon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white hidden" viewBox="0 0 20 20" fill="currentColor"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" /></svg>
+                </div>
+                <div id="sound-toggle" class="ui-button bg-green-500 p-3 rounded-full shadow-lg border-2 md:border-4 border-white">
+                    <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /></svg>
+                    <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2L17 10" /></svg>
+                </div>
+            </div>
+        </div>
+        
+        <div id="instruction" class="absolute top-[15%] left-1/2 -translate-x-1/2 bg-red-500 text-white font-fredoka text-xl md:text-3xl px-6 py-3 rounded-xl shadow-lg border-4 border-white z-20">
+            Tembak huruf A!
+        </div>
+
+        <!-- Area Target -->
+        <div id="targets-container" class="w-full flex justify-center items-end gap-4 sm:gap-6 md:gap-10 px-4 pb-[25vh] sm:pb-[20vh] h-full z-10"></div>
+
+        <!-- Latar Daratan -->
+        <div class="absolute bottom-0 left-0 right-0 h-[30vh] sm:h-[25vh] z-0" style="background: var(--ground-color); transition: background 0.5s ease-in-out;"></div>
+
+        <!-- Tampilan Pemain -->
+        <div id="slingshot-view" class="absolute bottom-[-50px] left-1/2 -translate-x-1/2 w-56 h-56 z-20 pointer-events-none">
+            <svg id="slingshot-svg" viewBox="0 0 200 200" class="w-full h-full"><defs><linearGradient id="woodGradient" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8B4513" /><stop offset="50%" stop-color="#A0522D" /><stop offset="100%" stop-color="#8B4513" /></linearGradient><linearGradient id="handGradient" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f0c8a8" /><stop offset="100%" stop-color="#e8b48f" /></linearGradient></defs><g transform="translate(5, 25)"><path d="M100,170 C80,185 60,175 65,150 C70,125 90,120 100,130 L130,130 C150,125 160,150 150,165 L100,170 Z" fill="url(#handGradient)" stroke="#c4824f" stroke-width="2.5"/><path d="M130,130 C140,120 155,125 155,140 C155,155 140,155 130,145" fill="url(#handGradient)" stroke="#c4824f" stroke-width="2.5"/></g><g><path d="M80,60 C90,100 110,100 120,60" stroke="#422d0d" stroke-width="4" fill="none" /><path d="M100,180 C100,130 90,110 80,80 L75,60 L85,58 L95,85 C100,110 100,130 100,180" fill="url(#woodGradient)" stroke="#5C2F05" stroke-width="1.5"/><path d="M100,180 C100,130 110,110 120,80 L125,60 L115,58 L105,85 C100,110 100,130 100,180" fill="url(#woodGradient)" stroke="#5C2F05" stroke-width="1.5"/><path d="M95,100 C90,105 110,105 105,100 L100,95 Z" fill="#654321" /><path d="M80,60 C95,95 100,95 100,95" stroke="#422d0d" stroke-width="5" fill="none" /><path d="M120,60 C105,95 100,95 100,95" stroke="#422d0d" stroke-width="5" fill="none" /></g></svg>
+        </div>
+        
+        <!-- Bidikan -->
+        <div id="crosshair" class="absolute w-8 h-8 border-4 border-red-500 rounded-full z-30 pointer-events-none opacity-0 bg-red-500 bg-opacity-25"></div>
+
+        <!-- Kotak Pesan -->
+        <div id="message-box" class="hidden fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+            <div id="message-content" class="text-center p-8 rounded-2xl shadow-2xl border-8 border-white"><p id="message-text" class="font-fredoka text-3xl md:text-5xl text-white"></p></div>
+        </div>
+
+        <!-- Musik Latar -->
+        <audio id="bg-music" loop src="https://cdn.pixabay.com/audio/2022/10/19/audio_b886831018.mp3" onerror="this.onerror=null;this.src='https://placehold.co/1x1/ff0000/000000?text=audio_error'"></audio>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            const NUM_TARGETS = 4;
+            let score = 0;
+            let currentTargetLetter = '';
+            let isGamePaused = false;
+            let isMuted = false;
+            let hasInteracted = false;
+
+            const scoreEl = document.getElementById('score');
+            const instructionEl = document.getElementById('instruction');
+            const targetsContainer = document.getElementById('targets-container');
+            const messageBox = document.getElementById('message-box');
+            const messageContent = document.getElementById('message-content');
+            const messageText = document.getElementById('message-text');
+            const gameContainer = document.getElementById('game-container');
+            const bgMusic = document.getElementById('bg-music');
+            const soundToggle = document.getElementById('sound-toggle');
+            const iconSoundOn = document.getElementById('icon-sound-on');
+            const iconSoundOff = document.getElementById('icon-sound-off');
+            const themeToggle = document.getElementById('theme-toggle');
+            const iconSun = document.getElementById('icon-sun');
+            const iconMoon = document.getElementById('icon-moon');
+            const crosshair = document.getElementById('crosshair');
+            const slingshotSvg = document.getElementById('slingshot-svg');
+            const starsContainer = document.getElementById('stars-container');
+
+            // --- Inisialisasi Game ---
+            createStars(50);
+            nextRound();
+
+            // --- Kontrol Audio & Tema ---
+            let audioCtx;
+            try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { console.error("Web Audio API not supported"); }
+
+            soundToggle.addEventListener('click', () => {
+                isMuted = !isMuted;
+                iconSoundOn.classList.toggle('hidden', isMuted);
+                iconSoundOff.classList.toggle('hidden', !isMuted);
+                bgMusic.muted = isMuted;
+                if (!isMuted && hasInteracted) bgMusic.play().catch(e => console.log("Gagal memutar musik:", e));
+            });
+
+            themeToggle.addEventListener('click', () => {
+                gameContainer.classList.toggle('night-mode');
+                const isNight = gameContainer.classList.contains('night-mode');
+                iconSun.classList.toggle('hidden', isNight);
+                iconMoon.classList.toggle('hidden', !isNight);
+            });
+
+            // --- Fungsi Game Utama ---
+            function nextRound() {
+                isGamePaused = false;
+                targetsContainer.innerHTML = ''; 
+                currentTargetLetter = ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+                const instructionText = `Tembak huruf ${currentTargetLetter}`;
+                instructionEl.textContent = instructionText + '!';
+                
+                if (hasInteracted) {
+                    setTimeout(() => speakInstruction(instructionText), 300);
+                }
+
+                // --- KODE YANG HILANG & DIPERBAIKI ---
+                let options = [currentTargetLetter];
+                while (options.length < NUM_TARGETS) {
+                    const randomLetter = ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+                    if (!options.includes(randomLetter)) {
+                        options.push(randomLetter);
+                    }
+                }
+                options.sort(() => Math.random() - 0.5);
+                displayTargets(options);
+                // --- AKHIR DARI KODE YANG DIPERBAIKI ---
+            }
+
+            function displayTargets(letters) {
+                letters.forEach(letter => {
+                    const targetWrapper = document.createElement('div');
+                    targetWrapper.className = 'flex flex-col items-center';
+                    const targetSign = document.createElement('div');
+                    targetSign.className = 'target-sign w-20 h-20 md:w-28 md:h-28 rounded-lg flex justify-center items-center text-5xl md:text-7xl font-fredoka shadow-lg pointer-events-auto transition-all duration-300 border-8';
+                    targetSign.style.backgroundColor = 'var(--target-bg)';
+                    targetSign.style.borderColor = 'var(--target-border)';
+                    targetSign.style.color = 'var(--tree-trunk)';
+                    targetSign.textContent = letter;
+                    targetSign.dataset.letter = letter;
+                    const targetPost = document.createElement('div');
+                    targetPost.className = 'w-6 md:w-8 shadow-md transition-colors duration-500';
+                    targetPost.style.backgroundColor = 'var(--tree-trunk)';
+                    targetPost.style.height = (60 + Math.random() * 60) + 'px';
+                    targetWrapper.appendChild(targetSign);
+                    targetWrapper.appendChild(targetPost);
+                    targetsContainer.appendChild(targetWrapper);
+                });
+            }
+
+            function aim(e) {
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                crosshair.style.left = `${clientX}px`;
+                crosshair.style.top = `${clientY}px`;
+                const slingshotX = window.innerWidth / 2;
+                const slingshotY = window.innerHeight - 50;
+                const angle = Math.atan2(clientY - slingshotY, clientX - slingshotX) * (180 / Math.PI) + 90;
+                const clampedAngle = Math.max(-60, Math.min(60, angle));
+                slingshotSvg.style.transform = `rotate(${clampedAngle}deg)`;
+            }
+
+            function fire(e) {
+                if (isGamePaused) return;
+                if (!hasInteracted) {
+                    hasInteracted = true;
+                    if (audioCtx && audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                    speakInstruction(instructionEl.textContent.replace('!', ''));
+                    if (!isMuted) bgMusic.play().catch(err => console.log("Autoplay musik dicegah."));
+                }
+                isGamePaused = true;
+                const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+                const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+                animateProjectile(clientX, clientY);
+
+                setTimeout(() => {
+                    crosshair.style.transform = 'translate(-50%, -50%) scale(1.5)';
+                    let hitTarget = null;
+                    const targets = document.querySelectorAll('.target-sign');
+                    for (const target of targets) {
+                        const rect = target.getBoundingClientRect();
+                        if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+                            hitTarget = target;
+                            break;
+                        }
+                    }
+                    if (hitTarget) {
+                        const selectedLetter = hitTarget.dataset.letter;
+                        if (selectedLetter === currentTargetLetter) {
+                            handleCorrectShot(hitTarget);
+                        } else {
+                            handleWrongShot();
+                        }
+                    } else {
+                        handleWrongShot();
+                    }
+                    setTimeout(() => { crosshair.style.transform = 'translate(-50%, -50%) scale(1)'; }, 200);
+                }, 200);
+            }
+            
+            function handleCorrectShot(target) {
+                score += 10;
+                updateScore();
+                showMessage('Waah, kamu hebat!', 'success');
+                playSoundEffect('success');
+                target.style.transform = 'scale(1.2) rotate(10deg)';
+                setTimeout(nextRound, 1500);
+            }
+
+            function handleWrongShot() {
+                showMessage('Yaa salah, coba lagi...', 'error');
+                playSoundEffect('error');
+                gameContainer.classList.add('shake-error');
+                setTimeout(() => {
+                    isGamePaused = false;
+                    gameContainer.classList.remove('shake-error');
+                }, 1500);
+            }
+
+            function animateProjectile(endX, endY) {
+                const projectile = document.createElement('div');
+                projectile.className = 'absolute w-4 h-4 bg-gray-700 rounded-full z-20 shadow-inner';
+                const startX = window.innerWidth / 2;
+                const startY = window.innerHeight - 120;
+                projectile.style.left = `${startX - 8}px`;
+                projectile.style.top = `${startY - 8}px`;
+                gameContainer.appendChild(projectile);
+                projectile.style.transition = 'all 0.2s ease-out';
+                setTimeout(() => {
+                    projectile.style.left = `${endX - 8}px`;
+                    projectile.style.top = `${endY - 8}px`;
+                    projectile.style.transform = 'scale(0.5)';
+                    projectile.style.opacity = '0';
+                }, 10);
+                setTimeout(() => projectile.remove(), 210);
+            }
+            
+            function createStars(count) {
+                for (let i = 0; i < count; i++) {
+                    const star = document.createElement('div');
+                    star.className = 'star';
+                    const size = Math.random() * 3 + 1;
+                    star.style.width = `${size}px`;
+                    star.style.height = `${size}px`;
+                    star.style.top = `${Math.random() * 60}%`;
+                    star.style.left = `${Math.random() * 100}%`;
+                    star.style.animationDelay = `${Math.random() * 2}s`;
+                    starsContainer.appendChild(star);
+                }
+            }
+            function updateScore() { scoreEl.textContent = score; }
+            function showMessage(text, type) {
+                messageText.textContent = text;
+                messageContent.className = `text-center p-8 rounded-2xl shadow-2xl border-8 border-white message-popup ${type === 'success' ? 'bg-green-500' : 'bg-red-500'}`;
+                messageBox.classList.remove('hidden');
+                setTimeout(() => messageBox.classList.add('hidden'), 1400);
+            }
+            function playSoundEffect(type) {
+                if (!audioCtx || isMuted) return;
+                const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                o.connect(g); g.connect(audioCtx.destination);
+                if (type === 'success') { o.type = 'sine'; o.frequency.setValueAtTime(600, audioCtx.currentTime); g.gain.setValueAtTime(0.3, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
+                } else { o.type = 'square'; o.frequency.setValueAtTime(200, audioCtx.currentTime); g.gain.setValueAtTime(0.2, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.2); }
+                o.start(); o.stop(audioCtx.currentTime + 0.2);
+            }
+            function speakInstruction(text) {
+                if ('speechSynthesis' in window && !isMuted) { 
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(text); 
+                    u.lang = 'id-ID'; 
+                    u.rate = 0.9; 
+                    window.speechSynthesis.speak(u); 
+                }
+            }
+            
+            // --- Event Listener Utama untuk Interaksi ---
+            function handleInteraction(e) {
+                if (e.target.closest('.ui-button')) {
+                    return;
+                }
+                
+                e.preventDefault();
+
+                if (e.type === 'touchstart' || e.type === 'mousemove') {
+                    if (e.type === 'touchstart') crosshair.style.opacity = '1';
+                    aim(e);
+                } else if (e.type === 'touchend' || e.type === 'click') {
+                    fire(e);
+                }
+            }
+
+            gameContainer.addEventListener('mouseenter', () => crosshair.style.opacity = '1');
+            gameContainer.addEventListener('mouseleave', () => crosshair.style.opacity = '0');
+            gameContainer.addEventListener('mousemove', handleInteraction);
+            gameContainer.addEventListener('click', handleInteraction);
+            gameContainer.addEventListener('touchstart', handleInteraction, { passive: false });
+            gameContainer.addEventListener('touchmove', handleInteraction, { passive: false });
+            gameContainer.addEventListener('touchend', handleInteraction, { passive: false });
+        });
+    </script>
+</body>
+</html>
